@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>ASTRAEA — Infinity Drift</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05050f; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  .hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 32px;
+  }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo { font-size: 1.1rem; letter-spacing: .45em; color: #e8ecff; text-transform: uppercase; font-weight: 300; }
+  .logo b { font-weight: 600; color: #8ef0ff; }
+  #clock { color: #7f8db3; letter-spacing: .2em; font-size: .75rem; text-align: right; line-height: 1.6; }
+  .bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+  .hero h1 { font-size: clamp(2.4rem, 6vw, 4.6rem); font-weight: 300; letter-spacing: .08em; color: #eef1ff; line-height: 1.08; }
+  .hero h1 em { font-style: italic; font-weight: 600; background: linear-gradient(90deg, #8ef0ff, #c39bff, #ff9adf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { margin-top: 14px; color: #8b95b8; max-width: 42ch; font-size: .95rem; line-height: 1.6; }
+  .cta { margin-top: 22px; display: flex; gap: 14px; pointer-events: auto; }
+  .btn { padding: 12px 26px; border-radius: 999px; font-size: .8rem; letter-spacing: .18em; text-transform: uppercase; text-decoration: none; transition: transform .25s ease, box-shadow .25s ease; cursor: pointer; }
+  .btn.primary { background: linear-gradient(90deg,#8ef0ff,#c39bff); color: #071018; font-weight: 700; box-shadow: 0 0 30px rgba(142,240,255,.35); border: none; }
+  .btn.ghost { border: 1px solid rgba(142,240,255,.4); color: #8ef0ff; background: transparent; }
+  .btn:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 0 44px rgba(195,155,255,.45); }
+  .stats { display: flex; gap: 26px; }
+  .stat { text-align: right; color: #7f8db3; }
+  .stat b { display: block; color: #dfe6ff; font-size: 1.3rem; font-weight: 600; letter-spacing: .05em; }
+  .stat span { font-size: .65rem; letter-spacing: .25em; text-transform: uppercase; }
+  .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(3,3,10,.75) 100%); z-index: 5; }
+  @media (max-width: 760px) { .stats { display: none; } .hero p { font-size: .82rem; } }
+  #reticle { position: fixed; left: 0; top: 0; z-index: 22; pointer-events: none; display: none; width: 30px; height: 30px; }
+  #reticle.on { display: block; }
+  #reticle .ring { position: absolute; inset: 0; border: 1.5px solid rgba(142,240,255,.85); border-radius: 50%; box-shadow: 0 0 10px rgba(142,240,255,.5), inset 0 0 8px rgba(142,240,255,.3); }
+  #reticle .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #8ef0ff; border-radius: 50%; box-shadow: 0 0 6px rgba(142,240,255,.9); }
+  #reticle .tick { position: absolute; background: rgba(142,240,255,.85); }
+  #reticle .tick.t { left: 50%; top: -8px; width: 1.5px; height: 7px; margin-left: -0.75px; }
+  #reticle .tick.b { left: 50%; bottom: -8px; width: 1.5px; height: 7px; margin-left: -0.75px; }
+  #reticle .tick.l { top: 50%; left: -8px; height: 1.5px; width: 7px; margin-top: -0.75px; }
+  #reticle .tick.r { top: 50%; right: -8px; height: 1.5px; width: 7px; margin-top: -0.75px; }
+  #reticle.hot .ring { border-color: rgba(255,120,90,.9); box-shadow: 0 0 12px rgba(255,110,80,.6), inset 0 0 8px rgba(255,110,80,.35); }
+  #reticle.hot .dot, #reticle.hot .tick { background: rgba(255,120,90,.9); }
+  #fadeVeil { position: fixed; inset: 0; z-index: 25; background: #05050f; pointer-events: none; opacity: 0; transition: opacity .55s ease; }
+  #muteBtn { position: fixed; bottom: 22px; right: 22px; z-index: 46; background: rgba(8,12,26,.7); border: 1px solid rgba(142,240,255,.35); color: #8ef0ff; width: 42px; height: 42px; border-radius: 50%; font-size: 1.05rem; cursor: pointer; pointer-events: auto; }
+  #muteBtn:hover { background: rgba(142,240,255,.15); }
+  #damageFlash { position: fixed; inset: 0; z-index: 26; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(255,60,80,.5) 100%); opacity: 0; transition: opacity .12s ease; }
+  #damageFlash.on { opacity: 1; }
+  .popup { position: fixed; z-index: 24; pointer-events: none; font-weight: 700; color: #ffe9a8; font-size: 1.05rem; letter-spacing: .1em; text-shadow: 0 0 10px rgba(255,200,100,.75); animation: popUp .95s ease-out forwards; }
+  .popup.combo { color: #ffd0f2; font-size: 1.3rem; text-shadow: 0 0 14px rgba(255,120,220,.8); }
+  .popup.graze { color: #9dffb8; font-size: .8rem; text-shadow: 0 0 8px rgba(120,255,170,.7); }
+  @keyframes popUp { from { opacity: 1; transform: translate(-50%,-50%) scale(.75); } to { opacity: 0; transform: translate(-50%,-160%) scale(1.3); } }
+  #threatCanvas { position: fixed; inset: 0; z-index: 19; pointer-events: none; }
+  #banner { position: fixed; top: 18%; left: 0; right: 0; z-index: 27; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s ease; }
+  #banner.on { opacity: 1; }
+  #banner .bTitle { font-size: clamp(1.2rem, 3.4vw, 2rem); font-weight: 300; letter-spacing: .3em; text-transform: uppercase; color: #eef1ff; text-shadow: 0 0 24px rgba(142,240,255,.6); }
+  #banner .bSub { margin-top: 8px; color: #9aa6c7; font-size: .8rem; letter-spacing: .22em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="vignette"></div>
+<div class="hud landing" id="landing">
+  <div class="top">
+    <div class="logo">ASTRA<b>EA</b></div>
+    <div id="clock"></div>
+  </div>
+  <div class="bottom">
+    <div class="hero">
+      <h1>The edge of<br><em>the visible</em></h1>
+      <p>A living sky. Real stars, real gravity, real drift — rendered in real time.</p>
+      <div class="cta">
+        <a class="btn primary" href="#">Enter the drift</a>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="st-stars">0</b><span>Stars</span></div>
+      <div class="stat"><b id="st-planets">0</b><span>Planets</span></div>
+    </div>
+  </div>
+</div>
+
+<canvas id="threatCanvas"></canvas>
+<div id="damageFlash"></div>
+<div id="reticle"><div class="ring"></div><div class="dot"></div><div class="tick t"></div><div class="tick b"></div><div class="tick l"></div><div class="tick r"></div></div>
+<div id="fadeVeil"></div>
+<div id="banner"><div class="bTitle"></div><div class="bSub"></div></div>
+
+<div id="gameHud" class="hidden">
+  <div class="g-top">
+    <span id="gScore">SCORE 0</span>
+    <span id="gBestHud">BEST 0</span>
+    <span id="gWave">WAVE 1</span>
+    <span id="gLives">♥♥♥</span>
+  </div>
+  <div id="bossBar" class="hidden"><div id="bossFill"></div><span id="bossName">WARDEN</span></div>
+  <div class="g-bl">
+    <div id="heatWrap"><div id="heatFill"></div><span id="heatLabel">HEAT</span></div>
+    <div class="pips"><span class="pipLabel">DASH</span><span id="dashPips"></span></div>
+    <div class="pips"><span class="pipLabel">SHLD</span><span id="shieldPips"></span></div>
+  </div>
+  <div id="gCombo" class="hidden"><b id="gMult">×1</b><span id="gChain"></span><div id="chainBarWrap"><div id="chainFill"></div></div></div>
+  <div class="g-hint">WASD move · mouse aim · hold LMB fire · SPACE dash · RMB shield · ESC pause <button id="gQuit">End run</button></div>
+</div>
+
+<div id="gOverlay" class="hidden">
+  <div class="g-inner">
+    <div id="gTitle">Enter the drift</div>
+    <div id="gHint">Fly the ship. Shoot the invaders.</div>
+    <div id="gBest" class="hidden"></div>
+    <button id="gStart" class="btn primary">Start flight</button>
+  </div>
+</div>
+
+<div id="upgradeOverlay" class="hidden">
+  <div class="u-inner">
+    <div id="uTitle">SALVAGE ONLINE — CHOOSE ONE</div>
+    <div id="uCards"></div>
+    <div id="uKeys">press 1 · 2 · 3</div>
+  </div>
+</div>
+
+<div id="summaryOverlay" class="hidden">
+  <div class="s-inner">
+    <div id="sTitle">DRIFT ENDED</div>
+    <div id="sNewBest" class="hidden">★ NEW BEST ★</div>
+    <div id="sScore">0</div>
+    <div id="sStats"></div>
+    <div class="s-btns">
+      <button id="sRestart" class="btn primary">Fly again · R</button>
+      <button id="sBase" class="btn ghost">Back to base</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  #gameHud { position: fixed; inset: 0; z-index: 20; pointer-events: none; color: #dfe6ff; font-family: inherit; letter-spacing: .22em; text-transform: uppercase; }
+  #gameHud .g-top { position: absolute; top: 22px; left: 26px; right: 26px; display: flex; justify-content: space-between; font-size: .8rem; text-shadow: 0 0 10px rgba(142,240,255,.7); }
+  #gameHud .g-hint { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; color: #8b95b8; font-size: .62rem; letter-spacing: .24em; }
+  #gQuit { pointer-events: auto; background: transparent; border: 1px solid rgba(142,240,255,.35); color: #8ef0ff; border-radius: 999px; padding: 6px 16px; letter-spacing: .2em; text-transform: uppercase; font-size: .62rem; cursor: pointer; margin-left: 10px; }
+  #gQuit:hover { background: rgba(142,240,255,.12); }
+  #gOverlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(5,5,15,.55); backdrop-filter: blur(8px); }
+  #gOverlay.hidden, #gameHud.hidden, #landing.hidden, #upgradeOverlay.hidden, #summaryOverlay.hidden, #bossBar.hidden, #gCombo.hidden, #sNewBest.hidden, #gBest.hidden { display: none !important; }
+  .g-inner { text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  #gTitle { font-size: clamp(1.9rem, 5vw, 3.2rem); font-weight: 300; letter-spacing: .12em; text-shadow: 0 0 26px rgba(195,155,255,.55); color: #f2f4ff; }
+  #gHint { color: #9aa6c7; font-size: .92rem; letter-spacing: .14em; max-width: 60ch; line-height: 1.7; }
+  #gBest { color: #ffd98a; font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; }
+  #gBestHud { color: #ffd98a; font-size: .72rem; opacity: .9; }
+  .landing { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 32px; }
+  .landing .cta { pointer-events: auto; }
+  #landing { transition: opacity .6s ease; }
+  #bossBar { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); width: min(46vw, 520px); height: 10px; border: 1px solid rgba(255,90,160,.5); border-radius: 6px; overflow: hidden; background: rgba(20,5,15,.6); }
+  #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3d7a, #ff9adf); transition: width .15s ease; }
+  #bossBar span { position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-size: .62rem; letter-spacing: .4em; color: #ff9adf; }
+  .g-bl { position: absolute; bottom: 56px; left: 26px; display: flex; flex-direction: column; gap: 8px; }
+  #heatWrap { position: relative; width: 170px; height: 12px; border: 1px solid rgba(142,240,255,.4); border-radius: 6px; overflow: hidden; background: rgba(8,14,30,.7); }
+  #heatFill { height: 100%; width: 0%; background: linear-gradient(90deg, #37e0ff, #8ef0ff); transition: width .08s linear; }
+  #heatWrap.hot #heatFill { background: linear-gradient(90deg, #ff5a3d, #ffb03d); }
+  #heatWrap.overheat { animation: heatShake .12s infinite; border-color: rgba(255,90,60,.9); }
+  #heatWrap.overheat #heatFill { background: #ff3d3d; }
+  @keyframes heatShake { 0% { transform: translateX(-1px); } 50% { transform: translateX(1px); } 100% { transform: translateX(-1px); } }
+  #heatWrap span { position: absolute; inset: 0; text-align: center; font-size: .5rem; line-height: 12px; letter-spacing: .3em; color: rgba(230,240,255,.85); }
+  .pips { display: flex; align-items: center; gap: 6px; }
+  .pipLabel { font-size: .55rem; letter-spacing: .3em; color: #7f8db3; width: 42px; }
+  .pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(142,240,255,.55); background: transparent; }
+  .pip.on { background: #8ef0ff; box-shadow: 0 0 8px rgba(142,240,255,.8); }
+  .pip.shield.on { background: #c39bff; border-color: rgba(195,155,255,.7); box-shadow: 0 0 8px rgba(195,155,255,.8); }
+  .pip.recharging { border-style: dashed; opacity: .5; }
+  #gCombo { position: absolute; right: 26px; bottom: 56px; text-align: right; }
+  #gCombo b { display: block; font-size: 1.5rem; color: #ffd0f2; text-shadow: 0 0 14px rgba(255,120,220,.7); letter-spacing: .1em; }
+  #gCombo span { font-size: .6rem; color: #9aa6c7; letter-spacing: .3em; }
+  #chainBarWrap { margin-top: 6px; width: 120px; height: 4px; margin-left: auto; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
+  #chainFill { height: 100%; width: 100%; background: #ff9adf; }
+  #upgradeOverlay { position: fixed; inset: 0; z-index: 31; display: flex; align-items: center; justify-content: center; background: rgba(5,5,15,.72); backdrop-filter: blur(10px); }
+  .u-inner { text-align: center; display: flex; flex-direction: column; gap: 22px; align-items: center; }
+  #uTitle { font-size: 1.1rem; font-weight: 300; letter-spacing: .34em; text-transform: uppercase; color: #8ef0ff; text-shadow: 0 0 18px rgba(142,240,255,.6); }
+  #uCards { display: flex; gap: 18px; }
+  .uCard { width: 220px; padding: 22px 18px; border: 1px solid rgba(142,240,255,.35); border-radius: 14px; background: rgba(10,16,34,.85); cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; text-align: left; }
+  .uCard:hover { transform: translateY(-4px); border-color: rgba(195,155,255,.8); box-shadow: 0 0 30px rgba(142,240,255,.25); }
+  .uCard .uKey { font-size: .6rem; color: #7f8db3; letter-spacing: .3em; }
+  .uCard .uName { margin-top: 8px; font-size: .95rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #eef1ff; }
+  .uCard .uDesc { margin-top: 10px; font-size: .78rem; line-height: 1.55; color: #9aa6c7; letter-spacing: .02em; text-transform: none; }
+  #uKeys { font-size: .62rem; color: #7f8db3; letter-spacing: .3em; }
+  #summaryOverlay { position: fixed; inset: 0; z-index: 31; display: flex; align-items: center; justify-content: center; background: rgba(5,5,15,.7); backdrop-filter: blur(10px); }
+  .s-inner { text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  #sTitle { font-size: clamp(1.8rem, 4.6vw, 2.8rem); font-weight: 300; letter-spacing: .2em; color: #f2f4ff; text-shadow: 0 0 26px rgba(255,120,160,.4); }
+  #sNewBest { color: #ffd98a; font-size: .85rem; letter-spacing: .4em; text-shadow: 0 0 16px rgba(255,200,100,.8); animation: bestPulse 1.2s ease infinite; }
+  @keyframes bestPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  #sScore { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 600; color: #8ef0ff; letter-spacing: .06em; text-shadow: 0 0 30px rgba(142,240,255,.6); }
+  #sStats { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)); gap: 10px 26px; margin-top: 6px; }
+  #sStats .st { color: #7f8db3; font-size: .62rem; letter-spacing: .24em; text-transform: uppercase; }
+  #sStats .st b { display: block; color: #dfe6ff; font-size: 1.05rem; letter-spacing: .04em; margin-top: 3px; }
+  .s-btns { display: flex; gap: 14px; margin-top: 10px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

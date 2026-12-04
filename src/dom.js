@@ -1,0 +1,43 @@
+// Element references (module split, batch 2). Pure document lookups — the small
+// helpers that use them (tickClock, flashDamage, sizeThreatCanvas) stay with their
+// consumers in index.html until the hud/landing batches extract those.
+export const landingEl = document.getElementById('landing');
+export const clockEl = document.getElementById('clock');
+export const damageFlash = document.getElementById('damageFlash');
+export const gameHud = document.getElementById('gameHud');
+export const reticle = document.getElementById('reticle');
+export const fadeVeil = document.getElementById('fadeVeil');
+export const gameOverlay = document.getElementById('gOverlay');
+export const gTitle = document.getElementById('gTitle');
+export const gHint = document.getElementById('gHint');
+export const gBest = document.getElementById('gBest');
+export const gStart = document.getElementById('gStart');
+export const gQuit = document.getElementById('gQuit');
+export const hudScore = document.getElementById('gScore');
+export const gBestHud = document.getElementById('gBestHud');
+export const hudWave = document.getElementById('gWave');
+export const hudLives = document.getElementById('gLives');
+export const heatWrap = document.getElementById('heatWrap');
+export const heatFill = document.getElementById('heatFill');
+export const heatLabel = document.getElementById('heatLabel');
+export const dashPipsEl = document.getElementById('dashPips');
+export const shieldPipsEl = document.getElementById('shieldPips');
+export const gComboEl = document.getElementById('gCombo');
+export const gMultEl = document.getElementById('gMult');
+export const gChainEl = document.getElementById('gChain');
+export const chainFillEl = document.getElementById('chainFill');
+export const bossBarEl = document.getElementById('bossBar');
+export const bossFillEl = document.getElementById('bossFill');
+export const bossNameEl = document.getElementById('bossName');
+export const bannerEl = document.getElementById('banner');
+export const upgradeOverlay = document.getElementById('upgradeOverlay');
+export const uCardsEl = document.getElementById('uCards');
+export const summaryOverlay = document.getElementById('summaryOverlay');
+export const sTitle = document.getElementById('sTitle');
+export const sNewBest = document.getElementById('sNewBest');
+export const sScore = document.getElementById('sScore');
+export const sStats = document.getElementById('sStats');
+export const sRestart = document.getElementById('sRestart');
+export const sBase = document.getElementById('sBase');
+export const threatCanvas = document.getElementById('threatCanvas');
+export const threatCtx = threatCanvas.getContext('2d');
