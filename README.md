@@ -2,6 +2,12 @@
 
 A single-page 3D arcade space shooter: a drifting starfield, orbiting planets, procedural WebAudio sound, and selective bloom. Built with Three.js r160 loaded via an import map — **no build step, no bundler, no npm dependencies in-repo**.
 
+**[▶ Play in the browser](https://nedzen.github.io/astraea/)** — hosted on GitHub Pages, nothing to install.
+
+![ASTRAEA gameplay — WARDEN boss fight](media/gameplay.gif)
+
+Longer cut (75 s — landing → wave-5 WARDEN fight): [media/gameplay.mp4](media/gameplay.mp4)
+
 ## Play
 
 ES modules need a real HTTP origin (they won't load from `file://`), so serve the folder:
@@ -12,6 +18,8 @@ python3 -m http.server 8090
 ```
 
 Port 8090 is suggested to avoid colliding with a local embedding server that occupies 8080.
+
+Jump straight to a wave for testing or recording: append `?wave=N` (e.g. `http://localhost:8090/?wave=5` for the WARDEN boss). Adding `&debug` exposes a small QA bridge (`window.__astraeb`) used by the headless verification harness.
 
 ### Controls
 
@@ -38,7 +46,6 @@ src/dom.js        cached element references
 src/render.js     renderer, scene, environment, selective bloom, camera helpers
 src/gameplay.js   ship, feedback, enemies, waves, combat, dash/shield, particles
 src/hud.js        HUD, threat arrows, reticle
-legacy-v1.html    untouched original prototype (backup)
 HANDOFF.md        build history, verification log, known gaps
 ```
 
