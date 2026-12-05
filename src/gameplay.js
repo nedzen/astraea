@@ -64,10 +64,15 @@ shipGroup.position.set(0, 0, 0);
 scene.add(shipGroup);
 
 export const aim = new THREE.Vector3(0, 0, -240);
+export const aimRay = new THREE.Vector3(0, 0, -1); // camera→cursor direction, refreshed every tick
 const _ray = new THREE.Vector3();
 export function updateAim() {
-  _ray.set(pointer.x, pointer.y, 0.5).unproject(camera);
+  // pointer.y is screen-space (y-down); unproject wants NDC (y-up) — negate it.
+  // legacy-v1 had the same flip (`pointer.y * -60`); the module split dropped the
+  // sign, mirroring vertical aim: bullets flew opposite the reticle.
+  _ray.set(pointer.x, -pointer.y, 0.5).unproject(camera);
   _ray.sub(camera.position).normalize();
+  aimRay.copy(_ray);
   const t = (-240 - camera.position.z) / _ray.z;
   aim.copy(camera.position).addScaledVector(_ray, Math.max(10, t));
 }
@@ -586,10 +591,20 @@ function runBossAttack(e) {
 }
 
 // ---------- enemy movement ----------
+const _velS = new THREE.Vector3();
 export function updateEnemy(e, dt, t) {
   e.life += dt / 1000;
   if (e.grazeCd > 0) e.grazeCd -= dt;
   const p = e.group.position;
+  // smoothed velocity estimate (u/s) from last frame's displacement — feeds the
+  // intercept lead in fireBullet's aim assist
+  if (!e.velEst) e.velEst = new THREE.Vector3();
+  if (!e._lastP) e._lastP = new THREE.Vector3();
+  else {
+    _velS.copy(p).sub(e._lastP).multiplyScalar(1000 / Math.max(dt, 1));
+    e.velEst.lerp(_velS, 0.4);
+  }
+  e._lastP.copy(p);
   // white flash decay
   if (e.flashT > 0) {
     e.flashT -= dt;
@@ -804,10 +819,39 @@ export function tryFire(dt) {
     }
   }
 }
+const _assistV = new THREE.Vector3(), _assistW = new THREE.Vector3();
+// Soft aim (D1 "shots travel to cursor"): when an enemy sits under the cursor ray,
+// fire at its lead-intercepted position. The raw ship→plane-point line diverges from
+// the cursor ray by parallax (ship and camera are laterally separated), so anything
+// not exactly at z=-240 got skipped even with the reticle dead on it.
+function aimAssistTarget() {
+  let best = null, bestT = Infinity;
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    _assistV.copy(e.group.position).sub(camera.position);
+    const t = _assistV.dot(aimRay); // distance along the cursor ray
+    if (t <= 0 || t >= bestT) continue;
+    _assistW.copy(camera.position).addScaledVector(aimRay, t);
+    const rr = e.radius + 4; // world-unit cylinder around the ray
+    if (_assistW.distanceToSquared(e.group.position) < rr * rr) { best = e; bestT = t; }
+  }
+  return best;
+}
 function fireBullet() {
   stats.shots += up.streams;
   const muzzle = new THREE.Vector3(ship.x, ship.y, shipGroup.position.z - 3.6);
-  const baseDir = aim.clone().sub(muzzle).normalize();
+  const target = aimAssistTarget();
+  let baseDir;
+  if (target) {
+    baseDir = target.group.position.clone().sub(muzzle);
+    if (target.velEst) { // one-step intercept lead (velEst ≈ u/s, smoothed in updateEnemy)
+      const flight = baseDir.length() / up.bulletSpeed;
+      baseDir.addScaledVector(target.velEst, flight * 0.85);
+    }
+    baseDir.normalize();
+  } else {
+    baseDir = aim.clone().sub(muzzle).normalize();
+  }
   for (let s = 0; s < up.streams; s++) {
     const off = up.streams === 1 ? 0 : (s - (up.streams - 1) / 2) * up.streamSpread;
     const c = Math.cos(off), s2 = Math.sin(off);
@@ -906,18 +950,31 @@ export function showSummary() {
 }
 
 // ---------- per-frame collision pass ----------
+// Swept segment-vs-point test: at 430 u/s a bullet covers ~7 world units per 60 fps
+// frame — more than the hit radius of small enemies (popcorn r=2.2 + bullet 0.9), so
+// the old point test tunnelled clean through them without ever registering.
+const _segA = new THREE.Vector3(), _sv = new THREE.Vector3(), _st = new THREE.Vector3();
+function segDistSq(a, b, p) {
+  _sv.copy(b).sub(a);
+  const lenSq = _sv.lengthSq();
+  let t = 0;
+  if (lenSq > 1e-9) { _st.copy(p).sub(a); t = THREE.MathUtils.clamp(_st.dot(_sv) / lenSq, 0, 1); }
+  _st.copy(a).addScaledVector(_sv, t);
+  return _st.distanceToSquared(p);
+}
 export function collisions(dt) {
   if (state.mode !== 'playing') return; // no hits or scoring outside active play — bullets freeze during death slow-mo
   // player bullets vs enemies
   for (let i = state.pBullets.length - 1; i >= 0; i--) {
     const b = state.pBullets[i];
+    _segA.copy(b.sprite.position); // prev position — swept test below
     b.sprite.position.addScaledVector(b.vel, dt / 1000);
     b.life -= dt;
     if (b.life <= 0 || b.sprite.position.z < -900) { scene.remove(b.sprite); state.pBullets.splice(i, 1); continue; }
     for (let j = state.enemies.length - 1; j >= 0; j--) {
       const e = state.enemies[j];
       const rr = e.radius + b.r;
-      if (b.sprite.position.distanceToSquared(e.group.position) < rr * rr) {
+      if (segDistSq(_segA, b.sprite.position, e.group.position) < rr * rr) {
         stats.hits++;
         const dir = b.vel.clone().normalize();
         scene.remove(b.sprite); state.pBullets.splice(i, 1);
@@ -934,11 +991,12 @@ export function collisions(dt) {
     const b = ebSnap[i];
     const idx = state.eBullets.indexOf(b);
     if (idx === -1) continue;
+    _segA.copy(b.sprite.position); // prev position — swept ship test below (same tunneling class)
     b.sprite.position.addScaledVector(b.vel, dt / 1000);
     b.life -= dt;
     const p = b.sprite.position;
     if (b.life <= 0 || p.z > 42 || p.z < -950 || Math.abs(p.x) > CORR_X + 60 || Math.abs(p.y) > CORR_Y + 60) { removeEBullet(idx); continue; }
-    const d = p.distanceTo(shipP);
+    const d = Math.sqrt(segDistSq(_segA, p, shipP)); // closest approach along this frame's travel
     if (d < 2.1 + b.r) {
       if (state.shieldTimer > 0) {
         spawnSparks(p, 0xc39bff, 4);

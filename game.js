@@ -10,6 +10,9 @@ import { updateHUD, drawThreats, updateReticle, sizeThreatCanvas } from './src/h
 
 try { state.best = parseInt(localStorage.getItem('astraeb_best') || '0', 10) || 0; } catch (e) { state.best = 0; }
 
+// QA/attract hook: ?wave=N starts the next run at wave N (video recording, boss/smoke tests)
+const START_WAVE = Math.max(1, Math.min(99, parseInt(new URLSearchParams(location.search).get('wave') || '1', 10) || 1));
+
 // landing camera drag (kept)
 let az = 0, el = 0.22, targetAz = 0, targetEl = 0.22, targetDist = 260;
 addEventListener('wheel', e => { if (state.mode === 'landing') targetDist = Math.max(120, Math.min(700, targetDist + e.deltaY * 0.35)); }, { passive: true });
@@ -166,7 +169,7 @@ function resetRun() {
   gameOverlay.classList.add('hidden');
   reticle.classList.add('on');
   landingEl.classList.add('hidden');
-  startWave(1);
+  startWave(START_WAVE);
 }
 function startRun() {
   musicStart();
@@ -281,5 +284,22 @@ addEventListener('keydown', e => {
 });
 
 Object.assign(hooks, { tryDash, tryShield, pauseGame, resumeGame, pickUpgrade, restartRun }); // input hooks: owning functions are hoisted declarations in this module
+
+// Dev/QA bridge — gated behind ?debug, inert for players. Lets headless harnesses
+// and the video recorder read live enemy screen positions for perfect-aim automation.
+if (new URLSearchParams(location.search).has('debug')) {
+  const _dv = new THREE.Vector3();
+  window.__astraeb = {
+    mode: () => state.mode,
+    enemies: () => state.enemies.filter(e => !e.dead).map(e => {
+      _dv.copy(e.group.position).project(camera);
+      return {
+        x: (_dv.x + 1) / 2 * innerWidth, y: (1 - _dv.y) / 2 * innerHeight,
+        z: e.group.position.z, r: e.radius, role: e.role, behind: _dv.z > 1,
+      };
+    }),
+  };
+}
+
 buildBloom();
 animate();
